@@ -18,6 +18,7 @@ This project is a prototype for an AI-powered traffic light controller that aims
 
 ## How to run
 
+### Text simulation
 ```bash
 cd ~/Projects/ai-traffic-light
 python3 -m venv .venv
@@ -25,6 +26,18 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python run.py
 ```
+
+### Visual simulation
+```bash
+python run_visual.py
+```
+
+Simulation starts immediately with default settings.
+- Click "Add N-S Car" to add a car to the north-south queue
+- Click "Add E-W Car" to add a car to the east-west queue
+- Light changes based on queue lengths (with equal priorities)
+- Cars move when their light is green or if in intersection
+- Status shows current light and queue lengths
 
 ## Next steps
 
