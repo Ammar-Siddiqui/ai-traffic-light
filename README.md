@@ -6,7 +6,7 @@ This project is a prototype for an AI-powered traffic light controller that aims
 
 - Simulate a single intersection with competing traffic flows.
 - Build a baseline traffic controller.
-- Measure delay, queue length, and wait time.
+- Measure delay, queue length, and throughput.
 - Improve the controller with adaptive AI logic.
 
 ## Project structure
@@ -35,9 +35,22 @@ python run_visual.py
 Simulation starts immediately with default settings.
 - Click "Add N-S Car" to add a car to the north-south queue
 - Click "Add E-W Car" to add a car to the east-west queue
-- Light changes based on queue lengths (with equal priorities)
-- Cars move when their light is green or if in intersection
+- Click "Add N-S Bus" or "Add E-W Bus" to add public transit demand
+- Light changes based on weighted cars, buses, and pedestrian requests
+- Cars and buses move when their direction is green or if already in the intersection
 - Status shows current light and queue lengths
+
+## Current controller behavior
+
+- Each direction has its own `RED`, `YELLOW`, and `GREEN` state.
+- A direction goes through `YELLOW` before the other side receives `GREEN`.
+- Vehicles only enter the intersection on `GREEN`; `YELLOW` is treated as the transition/clearance phase.
+- Queue sizes can be weighted with `ns_priority` and `ew_priority`.
+- Buses receive extra demand weight through `bus_priority`, so public transit can pull the next green sooner.
+- Buses are served before cars when their direction is green.
+- Service rates are configurable with `ns_service_rate` and `ew_service_rate`.
+- Metrics track total delay, vehicles actually served, average delay, and average queue length.
+- A `seed` can be passed to `TrafficController` for reproducible simulations.
 
 ## Next steps
 

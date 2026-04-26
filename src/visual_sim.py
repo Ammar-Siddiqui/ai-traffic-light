@@ -3,7 +3,7 @@ import pygame_gui
 import sys
 import random
 from .controller import TrafficController
-from .traffic_light import LightState
+from .traffic_light import Direction, LightState
 
 # Initialize Pygame
 pygame.init()
@@ -14,6 +14,7 @@ SCREEN_HEIGHT = 600
 ROAD_WIDTH = 100
 LIGHT_RADIUS = 20
 CAR_SIZE = (40, 20)
+BUS_SIZE = (65, 24)
 CAR_SPEED = 5
 
 # Colors
@@ -25,10 +26,16 @@ GREEN = (0, 255, 0)
 YELLOW = (255, 255, 0)
 
 class Car:
-    def __init__(self, direction, position):
+    def __init__(self, direction, position, vehicle_type="car"):
         self.direction = direction  # 'ns' or 'ew'
         self.position = list(position)
-        self.color = (random.randint(0, 255), random.randint(0, 255), random.randint(0, 255))
+        self.vehicle_type = vehicle_type
+        self.size = BUS_SIZE if vehicle_type == "bus" else CAR_SIZE
+        self.color = (
+            (36, 98, 179)
+            if vehicle_type == "bus"
+            else (random.randint(40, 220), random.randint(40, 220), random.randint(40, 220))
+        )
 
     def move(self):
         if self.direction == 'ns':
@@ -37,26 +44,47 @@ class Car:
             self.position[0] += CAR_SPEED
 
     def draw(self, screen):
-        pygame.draw.rect(screen, self.color, (self.position[0], self.position[1], CAR_SIZE[0], CAR_SIZE[1]))
+        pygame.draw.rect(screen, self.color, (self.position[0], self.position[1], self.size[0], self.size[1]))
+        if self.vehicle_type == "bus":
+            font = pygame.font.Font(None, 18)
+            label = font.render("BUS", True, WHITE)
+            screen.blit(label, (self.position[0] + 14, self.position[1] + 5))
 
 def draw_intersection(screen):
     # Roads
     pygame.draw.rect(screen, GRAY, (SCREEN_WIDTH//2 - ROAD_WIDTH//2, 0, ROAD_WIDTH, SCREEN_HEIGHT))  # Vertical
     pygame.draw.rect(screen, GRAY, (0, SCREEN_HEIGHT//2 - ROAD_WIDTH//2, SCREEN_WIDTH, ROAD_WIDTH))  # Horizontal
 
-def draw_lights(screen, light_state):
-    center_x, center_y = SCREEN_WIDTH//2, SCREEN_HEIGHT//2
-    # N-S light is above the intersection for the vertical road
-    ns_color = GREEN if light_state == LightState.GREEN else RED
-    pygame.draw.circle(screen, ns_color, (center_x, center_y - ROAD_WIDTH//2 - 50), LIGHT_RADIUS)
-    # E-W light is left of the intersection for the horizontal road
-    ew_color = GREEN if light_state == LightState.RED else RED
-    pygame.draw.circle(screen, ew_color, (center_x - ROAD_WIDTH//2 - 50, center_y), LIGHT_RADIUS)
+def draw_signal(screen, position, active_state, label):
+    x, y = position
+    states = [LightState.RED, LightState.YELLOW, LightState.GREEN]
+    colors = {
+        LightState.RED: RED,
+        LightState.YELLOW: YELLOW,
+        LightState.GREEN: GREEN,
+    }
+    for index, state in enumerate(states):
+        color = colors[state] if active_state == state else (55, 55, 55)
+        pygame.draw.circle(screen, color, (x, y + index * 34), LIGHT_RADIUS)
     font = pygame.font.Font(None, 20)
-    ns_label = font.render("N-S", True, BLACK)
-    ew_label = font.render("E-W", True, BLACK)
-    screen.blit(ns_label, (center_x + 30, center_y - ROAD_WIDTH//2 - 65))
-    screen.blit(ew_label, (center_x - ROAD_WIDTH//2 - 75, center_y - 10))
+    text = font.render(label, True, BLACK)
+    screen.blit(text, (x - 16, y + 105))
+
+
+def draw_lights(screen, traffic_light):
+    center_x, center_y = SCREEN_WIDTH//2, SCREEN_HEIGHT//2
+    draw_signal(
+        screen,
+        (center_x + 72, center_y - ROAD_WIDTH//2 - 112),
+        traffic_light.get_state(Direction.NORTH_SOUTH),
+        "N-S",
+    )
+    draw_signal(
+        screen,
+        (center_x - ROAD_WIDTH//2 - 82, center_y + 24),
+        traffic_light.get_state(Direction.EAST_WEST),
+        "E-W",
+    )
 
 def is_in_intersection(car):
     center_x, center_y = SCREEN_WIDTH//2, SCREEN_HEIGHT//2
@@ -64,6 +92,18 @@ def is_in_intersection(car):
         return center_y - ROAD_WIDTH//2 < car.position[1] < center_y + ROAD_WIDTH//2
     else:
         return center_x - ROAD_WIDTH//2 < car.position[0] < center_x + ROAD_WIDTH//2
+
+
+def has_crossed_stop_line(car):
+    center_x, center_y = SCREEN_WIDTH//2, SCREEN_HEIGHT//2
+    if car.direction == 'ns':
+        stop_line = center_y - ROAD_WIDTH//2
+        vehicle_front = car.position[1] + car.size[1]
+        return vehicle_front > stop_line
+
+    stop_line = center_x - ROAD_WIDTH//2
+    vehicle_front = car.position[0] + car.size[0]
+    return vehicle_front > stop_line
 
 def main():
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
@@ -74,6 +114,8 @@ def main():
     # Buttons
     add_ns_button = pygame_gui.elements.UIButton(relative_rect=pygame.Rect((10, 10), (150, 30)), text="Add N-S Car", manager=manager)
     add_ew_button = pygame_gui.elements.UIButton(relative_rect=pygame.Rect((170, 10), (150, 30)), text="Add E-W Car", manager=manager)
+    add_ns_bus_button = pygame_gui.elements.UIButton(relative_rect=pygame.Rect((330, 10), (150, 30)), text="Add N-S Bus", manager=manager)
+    add_ew_bus_button = pygame_gui.elements.UIButton(relative_rect=pygame.Rect((490, 10), (150, 30)), text="Add E-W Bus", manager=manager)
 
     controller = TrafficController()
     cars = []
@@ -89,10 +131,20 @@ def main():
             if event.type == pygame_gui.UI_BUTTON_PRESSED:
                 if event.ui_element == add_ns_button:
                     controller.sensors.north_south_queue += 1
-                    cars.append(Car('ns', (SCREEN_WIDTH//2 - ROAD_WIDTH//2 + 30, SCREEN_HEIGHT//2 - ROAD_WIDTH//2 - controller.sensors.north_south_queue * CAR_SIZE[1])))
+                    queue_position = controller.sensors.total_north_south_queue()
+                    cars.append(Car('ns', (SCREEN_WIDTH//2 - ROAD_WIDTH//2 + 30, SCREEN_HEIGHT//2 - ROAD_WIDTH//2 - queue_position * CAR_SIZE[1])))
                 elif event.ui_element == add_ew_button:
                     controller.sensors.east_west_queue += 1
-                    cars.append(Car('ew', (SCREEN_WIDTH//2 - ROAD_WIDTH//2 - controller.sensors.east_west_queue * CAR_SIZE[0], SCREEN_HEIGHT//2 - ROAD_WIDTH//2 + 30)))
+                    queue_position = controller.sensors.total_east_west_queue()
+                    cars.append(Car('ew', (SCREEN_WIDTH//2 - ROAD_WIDTH//2 - queue_position * CAR_SIZE[0], SCREEN_HEIGHT//2 - ROAD_WIDTH//2 + 30)))
+                elif event.ui_element == add_ns_bus_button:
+                    controller.sensors.north_south_buses += 1
+                    queue_position = controller.sensors.total_north_south_queue()
+                    cars.append(Car('ns', (SCREEN_WIDTH//2 - ROAD_WIDTH//2 + 20, SCREEN_HEIGHT//2 - ROAD_WIDTH//2 - queue_position * BUS_SIZE[1]), "bus"))
+                elif event.ui_element == add_ew_bus_button:
+                    controller.sensors.east_west_buses += 1
+                    queue_position = controller.sensors.total_east_west_queue()
+                    cars.append(Car('ew', (SCREEN_WIDTH//2 - ROAD_WIDTH//2 - queue_position * BUS_SIZE[0], SCREEN_HEIGHT//2 - ROAD_WIDTH//2 + 28), "bus"))
             manager.process_events(event)
 
         manager.update(time_delta)
@@ -106,23 +158,28 @@ def main():
 
         # Move cars based on their direction and the current light
         for car in cars[:]:
-            can_move = is_in_intersection(car) or \
-                       (car.direction == 'ns' and controller.light.state == LightState.GREEN) or \
-                       (car.direction == 'ew' and controller.light.state == LightState.RED)
+            can_move = has_crossed_stop_line(car) or \
+                       is_in_intersection(car) or \
+                       (car.direction == 'ns' and controller.light.is_green(Direction.NORTH_SOUTH)) or \
+                       (car.direction == 'ew' and controller.light.is_green(Direction.EAST_WEST))
             if can_move:
                 car.move()
             if car.position[1] > SCREEN_HEIGHT or car.position[0] > SCREEN_WIDTH:
                 cars.remove(car)
 
         draw_intersection(screen)
-        draw_lights(screen, controller.light.state)
+        draw_lights(screen, controller.light)
 
         for car in cars:
             car.draw(screen)
 
         # Display status
         font = pygame.font.Font(None, 24)
-        status_text = f"Light: {controller.light.state.name} | N-S Queue: {controller.sensors.north_south_queue} | E-W Queue: {controller.sensors.east_west_queue}"
+        status_text = (
+            f"{controller.light} | "
+            f"N-S cars: {controller.sensors.north_south_queue} buses: {controller.sensors.north_south_buses} | "
+            f"E-W cars: {controller.sensors.east_west_queue} buses: {controller.sensors.east_west_buses}"
+        )
         status_surf = font.render(status_text, True, BLACK)
         screen.blit(status_surf, (10, 50))
 
